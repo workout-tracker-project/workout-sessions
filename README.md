@@ -16,5 +16,5 @@ The service is in the design stage. Build, run, and test instructions will be ad
 
 ## Related links
 
-- [Project documentation](https://github.com/prpo-proj/exercise-catalogue/tree/main/docs)
-- [Exercise Catalogue repository](https://github.com/prpo-proj/exercise-catalogue)
+- [Project documentation](https://github.com/workout-tracker-project/exercise-catalogue/tree/main/docs)
+- [Exercise Catalogue repository](https://github.com/workout-tracker-project/exercise-catalogue)
