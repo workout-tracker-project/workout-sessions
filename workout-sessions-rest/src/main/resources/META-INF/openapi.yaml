@@ -715,8 +715,6 @@ components:
                 type: string
               message:
                 type: string
-      
-      additionalProperties: true
 
   responses:
     MalformedJson:
