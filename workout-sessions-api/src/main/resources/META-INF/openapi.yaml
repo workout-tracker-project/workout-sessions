@@ -510,11 +510,7 @@ components:
             - "2026-11-19T18:15:00Z"
 
         status:
-          description: "Current state of the workout."
-          type: string
-          enum:
-            - ACTIVE
-            - COMPLETED
+          $ref: '#/components/schemas/SessionStatus'
 
     SessionDetails:
       description: "Workout with its exercises and logged sets."
@@ -677,6 +673,13 @@ components:
           type: integer
           minimum: 1
       additionalProperties: false
+
+    SessionStatus:
+      description: "Current state of the workout."
+      type: string
+      enum:
+        - ACTIVE
+        - COMPLETED
 
     Problem:
       description: >
