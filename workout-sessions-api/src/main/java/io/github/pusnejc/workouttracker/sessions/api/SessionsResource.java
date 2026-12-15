@@ -31,8 +31,7 @@ public class SessionsResource implements SessionsApi {
 
     @Override
     public Response completeSession(UUID sessionId, CompleteSessionRequest completeSessionRequest) {
-        // TODO Auto-generated method stub
-        throw new UnsupportedOperationException("Unimplemented method 'completeSession'");
+        return Response.status(Response.Status.NOT_IMPLEMENTED).build();
     }
 
     @Override
@@ -56,8 +55,7 @@ public class SessionsResource implements SessionsApi {
     @Override
     public Response getSessions(String status, Integer limit, Integer offset, LocalDate from,
             LocalDate to) {
-        // TODO Auto-generated method stub
-        throw new UnsupportedOperationException("Unimplemented method 'getSessions'");
+        return Response.status(Response.Status.NOT_IMPLEMENTED).build();
     }
 
     private static SessionStatus toDto(io.github.pusnejc.workouttracker.sessions.services.model.SessionStatus status) {
