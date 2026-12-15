@@ -10,7 +10,8 @@
     <packaging>pom</packaging>
 
     <modules>
-        <module>workout-sessions-rest</module>
+        <module>workout-sessions-api</module>
+        <module>workout-sessions-services</module>
     </modules>
 
     <properties>
