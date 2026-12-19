@@ -1,7 +1,7 @@
 package io.github.pusnejc.workouttracker.sessions.services.exceptions;
 
-public class ActiveSessionExistsException extends RuntimeException {
+public class ActiveSessionExistsException extends ConflictException {
     public ActiveSessionExistsException() {
-        super("A workout session is already active.");
+        super("ACTIVE_SESSION_EXISTS", "A workout session is already active.");
     }
 }
