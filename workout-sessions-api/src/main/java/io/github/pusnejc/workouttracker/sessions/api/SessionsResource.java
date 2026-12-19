@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.UUID;
 
 import io.github.pusnejc.workouttracker.sessions.api.model.CompleteSessionRequest;
+import io.github.pusnejc.workouttracker.sessions.api.model.ExerciseDetails;
 import io.github.pusnejc.workouttracker.sessions.api.model.Session;
 import io.github.pusnejc.workouttracker.sessions.api.model.SessionDetails;
 import io.github.pusnejc.workouttracker.sessions.api.model.SessionStatus;
@@ -23,7 +24,7 @@ public class SessionsResource implements SessionsApi {
     UriInfo uriInfo;
 
     private final SessionService sessionService;
-    
+
     @Inject
     public SessionsResource(SessionService sessionService) {
         this.sessionService = sessionService;
@@ -67,18 +68,25 @@ public class SessionsResource implements SessionsApi {
 
     private static Session toDto(io.github.pusnejc.workouttracker.sessions.services.model.Session session) {
         return new Session()
-            .id(session.id())
-            .startedAt(session.startedAt())
-            .finishedAt(session.finishedAt())
-            .status(toDto(session.status()));
+                .id(session.id())
+                .startedAt(session.startedAt())
+                .finishedAt(session.finishedAt())
+                .status(toDto(session.status()));
     }
 
-    private static SessionDetails toDetailsDto(io.github.pusnejc.workouttracker.sessions.services.model.Session session) {
+    private static SessionDetails toDetailsDto(
+            io.github.pusnejc.workouttracker.sessions.services.model.Session session) {
         return new SessionDetails()
-            .id(session.id())
-            .startedAt(session.startedAt())
-            .finishedAt(session.finishedAt())
-            .status(toDto(session.status()))
-            .exercises(List.of());
+                .id(session.id())
+                .startedAt(session.startedAt())
+                .finishedAt(session.finishedAt())
+                .status(toDto(session.status()))
+                .exercises(session.exercises().stream()
+                        .map(exercise -> new ExerciseDetails()
+                                .id(exercise.id())
+                                .catalogueExerciseId(exercise.catalogueExerciseId())
+                                .name(exercise.name())
+                                .sets(List.of()))
+                        .toList());
     }
 }
