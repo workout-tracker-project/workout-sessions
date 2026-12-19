@@ -1,16 +1,16 @@
 package io.github.pusnejc.workouttracker.sessions.api.problems;
 
 import io.github.pusnejc.workouttracker.sessions.api.model.Problem;
-import io.github.pusnejc.workouttracker.sessions.services.exceptions.SessionNotFoundException;
+import io.github.pusnejc.workouttracker.sessions.services.exceptions.ResourceNotFoundException;
 import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
 @Provider
-public class SessionNotFoundMapper implements ExceptionMapper<SessionNotFoundException> {
+public class ResourceNotFoundMapper implements ExceptionMapper<ResourceNotFoundException> {
     
     @Override
-    public Response toResponse(SessionNotFoundException exception) {
+    public Response toResponse(ResourceNotFoundException exception) {
         Response.Status status = Response.Status.NOT_FOUND;
 
         Problem problem = new Problem()
