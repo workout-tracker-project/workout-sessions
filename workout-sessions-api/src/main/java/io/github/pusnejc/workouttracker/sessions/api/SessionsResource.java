@@ -2,7 +2,6 @@ package io.github.pusnejc.workouttracker.sessions.api;
 
 import java.net.URI;
 import java.time.LocalDate;
-import java.util.List;
 import java.util.UUID;
 
 import io.github.pusnejc.workouttracker.sessions.api.model.CompleteSessionRequest;
@@ -10,6 +9,7 @@ import io.github.pusnejc.workouttracker.sessions.api.model.ExerciseDetails;
 import io.github.pusnejc.workouttracker.sessions.api.model.Session;
 import io.github.pusnejc.workouttracker.sessions.api.model.SessionDetails;
 import io.github.pusnejc.workouttracker.sessions.api.model.SessionStatus;
+import io.github.pusnejc.workouttracker.sessions.api.model.WorkoutSet;
 import io.github.pusnejc.workouttracker.sessions.services.SessionService;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
@@ -86,7 +86,12 @@ public class SessionsResource implements SessionsApi {
                                 .id(exercise.id())
                                 .catalogueExerciseId(exercise.catalogueExerciseId())
                                 .name(exercise.name())
-                                .sets(List.of()))
+                                .sets(exercise.sets().stream()
+                                        .map(set -> new WorkoutSet()
+                                                .id(set.id())
+                                                .weightKg(set.weightKg())
+                                                .reps(set.reps()))
+                                        .toList()))
                         .toList());
     }
 }
