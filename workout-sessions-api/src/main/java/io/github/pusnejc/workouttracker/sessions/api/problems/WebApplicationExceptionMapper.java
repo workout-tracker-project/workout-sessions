@@ -1,8 +1,12 @@
 package io.github.pusnejc.workouttracker.sessions.api.problems;
 
+import java.util.List;
+
 import com.fasterxml.jackson.core.JsonParseException;
+import com.fasterxml.jackson.databind.exc.ValueInstantiationException;
 
 import io.github.pusnejc.workouttracker.sessions.api.model.Problem;
+import io.github.pusnejc.workouttracker.sessions.api.model.ProblemErrorsInner;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.ext.ExceptionMapper;
@@ -25,6 +29,23 @@ public class WebApplicationExceptionMapper implements ExceptionMapper<WebApplica
                             .status(status.getStatusCode())
                             .detail("Malformed JSON request.")
                             .code("MALFORMED_JSON"))
+                    .build();
+        }
+
+        if (cause instanceof ValueInstantiationException invalidValue) {
+            String field = invalidValue.getPath().getLast().getFieldName();
+
+            return Response.status(422)
+                    .type(ProblemMediaType.APPLICATION_PROBLEM_JSON)
+                    .entity(new Problem()
+                            .type(Problem.TypeEnum.ABOUT_BLANK)
+                            .title("Unprocessable Content")
+                            .status(422)
+                            .detail("One or more fields are invalid.")
+                            .code("VALIDATION_FAILED")
+                            .errors(List.of(new ProblemErrorsInner()
+                                    .field(field)
+                                    .message("Invalid value."))))
                     .build();
         }
 
