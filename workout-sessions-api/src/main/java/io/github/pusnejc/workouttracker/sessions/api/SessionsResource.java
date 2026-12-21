@@ -32,7 +32,8 @@ public class SessionsResource implements SessionsApi {
 
     @Override
     public Response completeSession(UUID sessionId, CompleteSessionRequest completeSessionRequest) {
-        return Response.status(Response.Status.NOT_IMPLEMENTED).build();
+        Session session = toDto(sessionService.completeSession(sessionId));
+        return Response.ok(session).build();
     }
 
     @Override

@@ -15,6 +15,7 @@ import io.github.pusnejc.workouttracker.sessions.services.exceptions.ActiveSessi
 import io.github.pusnejc.workouttracker.sessions.services.exceptions.ExerciseAlreadyAddedException;
 import io.github.pusnejc.workouttracker.sessions.services.exceptions.SessionAlreadyCompletedException;
 import io.github.pusnejc.workouttracker.sessions.services.exceptions.SessionExerciseNotFoundException;
+import io.github.pusnejc.workouttracker.sessions.services.exceptions.SessionHasNoSetsException;
 import io.github.pusnejc.workouttracker.sessions.services.exceptions.SessionNotFoundException;
 import io.github.pusnejc.workouttracker.sessions.services.exceptions.SetNotFoundException;
 import io.github.pusnejc.workouttracker.sessions.services.model.ExerciseSet;
@@ -50,11 +51,23 @@ public class InMemorySessionService implements SessionService {
 
     @Override
     public Session getSession(UUID id) {
-        Session session = sessionsById.get(id);
-        if (session == null) {
-            throw new SessionNotFoundException(id);
+        return findSessionById(id);
+    }
+
+    @Override
+    public synchronized Session completeSession(UUID id) {
+        Session session = findSessionById(id);
+        ensureActive(session);
+
+        boolean hasSets = session.exercises().stream()
+                .anyMatch(exercise -> !exercise.sets().isEmpty());
+        if (!hasSets) {
+            throw new SessionHasNoSetsException(id);
         }
-        return session;
+
+        Session newSession = session.complete(OffsetDateTime.now(ZoneOffset.UTC));
+        sessionsById.put(session.id(), newSession);
+        return newSession;
     }
 
     @Override
@@ -66,14 +79,8 @@ public class InMemorySessionService implements SessionService {
 
     @Override
     public synchronized SessionExercise addExercise(UUID sessionId, UUID catalogueExerciseId) {
-        Session session = sessionsById.get(sessionId);
-        if (session == null) {
-            throw new SessionNotFoundException(sessionId);
-        }
-
-        if (session.status() != SessionStatus.ACTIVE) {
-            throw new SessionAlreadyCompletedException(sessionId);
-        }
+        Session session = findSessionById(sessionId);
+        ensureActive(session);
 
         boolean alreadyAdded = session.exercises().stream()
                 .anyMatch(exercise -> exercise.catalogueExerciseId().equals(catalogueExerciseId));
@@ -96,10 +103,7 @@ public class InMemorySessionService implements SessionService {
 
     @Override
     public synchronized void deleteExercise(UUID sessionId, UUID entryId) {
-        Session session = sessionsById.get(sessionId);
-        if (session == null) {
-            throw new SessionNotFoundException(sessionId);
-        }
+        Session session = findSessionById(sessionId);
 
         List<SessionExercise> exercises = new ArrayList<>(session.exercises());
         boolean removed = exercises.removeIf(exercise -> exercise.id().equals(entryId));
@@ -114,10 +118,7 @@ public class InMemorySessionService implements SessionService {
     @Override
     public synchronized ExerciseSet addSet(UUID entryId, BigDecimal weightKg, int reps) {
         Session session = findSessionByEntry(entryId);
-
-        if (session.status() != SessionStatus.ACTIVE) {
-            throw new SessionAlreadyCompletedException(session.id());
-        }
+        ensureActive(session);
 
         SessionExercise entry = findEntry(session, entryId);
         ExerciseSet set = new ExerciseSet(UUID.randomUUID(), weightKg, reps);
@@ -165,6 +166,20 @@ public class InMemorySessionService implements SessionService {
 
         Session newSession = session.withExercise(entry.withSets(newSets));
         sessionsById.put(session.id(), newSession);
+    }
+
+    private Session findSessionById(UUID sessionId) {
+        Session session = sessionsById.get(sessionId);
+        if (session == null) {
+            throw new SessionNotFoundException(sessionId);
+        }
+        return session;
+    }
+
+    private static void ensureActive(Session session) {
+        if (session.status() != SessionStatus.ACTIVE) {
+            throw new SessionAlreadyCompletedException(session.id());
+        }
     }
 
     private Session findSessionByEntry(UUID entryId) {

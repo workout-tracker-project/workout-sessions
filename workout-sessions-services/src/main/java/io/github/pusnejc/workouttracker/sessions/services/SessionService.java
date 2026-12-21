@@ -10,6 +10,7 @@ import io.github.pusnejc.workouttracker.sessions.services.model.SessionExercise;
 public interface SessionService {
     Session startSession();
     Session getSession(UUID id);
+    Session completeSession(UUID id);
     void deleteSession(UUID id);
     SessionExercise addExercise(UUID sessionId, UUID catalogueExerciseId);
     void deleteExercise(UUID sessionId, UUID sessionExerciseId);

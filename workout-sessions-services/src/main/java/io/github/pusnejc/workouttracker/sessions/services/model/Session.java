@@ -10,6 +10,10 @@ public record Session(UUID id, OffsetDateTime startedAt, OffsetDateTime finished
         return finishedAt == null ? SessionStatus.ACTIVE : SessionStatus.COMPLETED;
     }
 
+    public Session complete(OffsetDateTime finishedAt) {
+        return new Session(id, startedAt, finishedAt, exercises);
+    }
+
     public Session withExercise(SessionExercise updated) {
         return new Session(id, startedAt, finishedAt,
                 exercises.stream()
