@@ -1,5 +1,6 @@
 package io.github.pusnejc.workouttracker.sessions.services;
 
+import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
@@ -15,6 +16,8 @@ import io.github.pusnejc.workouttracker.sessions.services.exceptions.ExerciseAlr
 import io.github.pusnejc.workouttracker.sessions.services.exceptions.SessionAlreadyCompletedException;
 import io.github.pusnejc.workouttracker.sessions.services.exceptions.SessionExerciseNotFoundException;
 import io.github.pusnejc.workouttracker.sessions.services.exceptions.SessionNotFoundException;
+import io.github.pusnejc.workouttracker.sessions.services.exceptions.SetNotFoundException;
+import io.github.pusnejc.workouttracker.sessions.services.model.ExerciseSet;
 import io.github.pusnejc.workouttracker.sessions.services.model.Session;
 import io.github.pusnejc.workouttracker.sessions.services.model.SessionExercise;
 import io.github.pusnejc.workouttracker.sessions.services.model.SessionStatus;
@@ -80,7 +83,7 @@ public class InMemorySessionService implements SessionService {
 
         CatalogueExercise catalogueExercise = catalogueLookup.getExercise(catalogueExerciseId);
         SessionExercise sessionExercise = new SessionExercise(UUID.randomUUID(), catalogueExerciseId,
-                catalogueExercise.name());
+                catalogueExercise.name(), List.of());
 
         List<SessionExercise> newExercises = new ArrayList<>(session.exercises());
         newExercises.add(sessionExercise);
@@ -108,4 +111,73 @@ public class InMemorySessionService implements SessionService {
         sessionsById.put(sessionId, newSession);
     }
 
+    @Override
+    public synchronized ExerciseSet addSet(UUID entryId, BigDecimal weightKg, int reps) {
+        Session session = findSessionByEntry(entryId);
+
+        if (session.status() != SessionStatus.ACTIVE) {
+            throw new SessionAlreadyCompletedException(session.id());
+        }
+
+        SessionExercise entry = findEntry(session, entryId);
+        ExerciseSet set = new ExerciseSet(UUID.randomUUID(), weightKg, reps);
+
+        List<ExerciseSet> newSets = new ArrayList<>(entry.sets());
+        newSets.add(set);
+
+        Session newSession = session.withExercise(entry.withSets(newSets));
+        sessionsById.put(session.id(), newSession);
+        return set;
+    }
+
+    @Override
+    public synchronized ExerciseSet editSet(UUID entryId, UUID setId, BigDecimal weightKg, Integer reps) {
+        Session session = findSessionByEntry(entryId);
+        SessionExercise entry = findEntry(session, entryId);
+
+        ExerciseSet setToEdit = entry.sets().stream()
+                .filter(set -> set.id().equals(setId))
+                .findFirst()
+                .orElseThrow(() -> new SetNotFoundException(entryId, setId));
+        ExerciseSet editedSet = new ExerciseSet(setToEdit.id(),
+                weightKg != null ? weightKg : setToEdit.weightKg(),
+                reps != null ? reps : setToEdit.reps());
+
+        List<ExerciseSet> newSets = entry.sets().stream()
+                .map(set -> set.id().equals(setId) ? editedSet : set)
+                .toList();
+        Session newSession = session.withExercise(entry.withSets(newSets));
+        sessionsById.put(session.id(), newSession);
+
+        return editedSet;
+    }
+
+    @Override
+    public synchronized void deleteSet(UUID entryId, UUID setId) {
+        Session session = findSessionByEntry(entryId);
+        SessionExercise entry = findEntry(session, entryId);
+
+        List<ExerciseSet> newSets = new ArrayList<>(entry.sets());
+        boolean removed = newSets.removeIf(set -> set.id().equals(setId));
+        if (!removed) {
+            throw new SetNotFoundException(entryId, setId);
+        }
+
+        Session newSession = session.withExercise(entry.withSets(newSets));
+        sessionsById.put(session.id(), newSession);
+    }
+
+    private Session findSessionByEntry(UUID entryId) {
+        return sessionsById.values().stream()
+                .filter(session -> session.exercises().stream().anyMatch(exercise -> exercise.id().equals(entryId)))
+                .findFirst()
+                .orElseThrow(() -> new SessionExerciseNotFoundException(entryId));
+    }
+
+    private static SessionExercise findEntry(Session session, UUID entryId) {
+        return session.exercises().stream()
+                .filter(exercise -> exercise.id().equals(entryId))
+                .findFirst()
+                .orElseThrow(() -> new SessionExerciseNotFoundException(session.id(), entryId));
+    }
 }
