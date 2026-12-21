@@ -46,6 +46,7 @@
                         </goals>
                         <configuration>
                             <inputSpec>${project.basedir}/src/main/resources/META-INF/openapi.yaml</inputSpec>
+                            <modelNameMappings>Set=WorkoutSet</modelNameMappings>
                             <generatorName>jaxrs-spec</generatorName>
                             <generateSupportingFiles>false</generateSupportingFiles>
                             <apiPackage>io.github.pusnejc.workouttracker.sessions.api</apiPackage>
