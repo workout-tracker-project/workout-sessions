@@ -7,7 +7,6 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Stream;
 
-import io.github.pusnejc.workouttracker.sessions.api.model.Problem;
 import io.github.pusnejc.workouttracker.sessions.api.model.ProblemErrorsInner;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.ConstraintViolationException;
@@ -30,8 +29,6 @@ public class ConstraintViolationMapper implements ExceptionMapper<ConstraintViol
         Set<ConstraintViolation<?>> violations = exception.getConstraintViolations();
 
         if (violations.stream().anyMatch(this::isQueryParameter)) {
-            Response.Status status = Response.Status.BAD_REQUEST;
-
             List<ProblemErrorsInner> errors = violations.stream()
                     .filter(this::isQueryParameter)
                     .map(violation -> new ProblemErrorsInner()
@@ -39,28 +36,11 @@ public class ConstraintViolationMapper implements ExceptionMapper<ConstraintViol
                             .message(violation.getMessage()))
                     .toList();
 
-            return Response.status(status)
-                    .type(ProblemMediaType.APPLICATION_PROBLEM_JSON)
-                    .entity(new Problem()
-                            .type(Problem.TypeEnum.ABOUT_BLANK)
-                            .title(status.getReasonPhrase())
-                            .status(status.getStatusCode())
-                            .detail("One or more query parameters are invalid.")
-                            .code("INVALID_QUERY_PARAMETERS")
-                            .errors(errors))
-                    .build();
+            return Problems.invalidQueryParameters("One or more query parameters are invalid.", errors);
         }
 
         if (violations.stream().anyMatch(this::isMissingBody)) {
-            return Response.status(422)
-                    .type(ProblemMediaType.APPLICATION_PROBLEM_JSON)
-                    .entity(new Problem()
-                            .type(Problem.TypeEnum.ABOUT_BLANK)
-                            .title("Unprocessable Content")
-                            .status(422)
-                            .detail("Request body is required.")
-                            .code("VALIDATION_FAILED"))
-                    .build();
+            return Problems.validationFailed("Request body is required.", null);
         }
 
         List<ProblemErrorsInner> errors = violations.stream()
@@ -69,16 +49,7 @@ public class ConstraintViolationMapper implements ExceptionMapper<ConstraintViol
                         .message(violation.getMessage()))
                 .toList();
 
-        return Response.status(422)
-                .type(ProblemMediaType.APPLICATION_PROBLEM_JSON)
-                .entity(new Problem()
-                        .type(Problem.TypeEnum.ABOUT_BLANK)
-                        .title("Unprocessable Content")
-                        .status(422)
-                        .detail("One or more fields are invalid.")
-                        .code("VALIDATION_FAILED")
-                        .errors(errors))
-                .build();
+        return Problems.validationFailed("One or more fields are invalid.", errors);
     }
 
     private static String fieldName(ConstraintViolation<?> violation) {
