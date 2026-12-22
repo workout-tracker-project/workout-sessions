@@ -8,8 +8,10 @@ import io.github.pusnejc.workouttracker.sessions.api.model.CompleteSessionReques
 import io.github.pusnejc.workouttracker.sessions.api.model.ExerciseDetails;
 import io.github.pusnejc.workouttracker.sessions.api.model.Session;
 import io.github.pusnejc.workouttracker.sessions.api.model.SessionDetails;
+import io.github.pusnejc.workouttracker.sessions.api.model.SessionPage;
 import io.github.pusnejc.workouttracker.sessions.api.model.SessionStatus;
 import io.github.pusnejc.workouttracker.sessions.api.model.WorkoutSet;
+import io.github.pusnejc.workouttracker.sessions.api.problems.InvalidQueryParameterException;
 import io.github.pusnejc.workouttracker.sessions.services.SessionService;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
@@ -57,7 +59,21 @@ public class SessionsResource implements SessionsApi {
     @Override
     public Response getSessions(String status, Integer limit, Integer offset, LocalDate from,
             LocalDate to) {
-        return Response.status(Response.Status.NOT_IMPLEMENTED).build();
+
+        if (from != null && to != null && from.isAfter(to)) {
+            throw new InvalidQueryParameterException("to", "must be on or after from");
+        }
+
+        return Response.ok(toDto(sessionService.listSessions(toDomainStatus(status), from, to, limit, offset))).build();
+    }
+
+    private static io.github.pusnejc.workouttracker.sessions.services.model.SessionStatus toDomainStatus(
+            String status) {
+        return switch (status) {
+            case "ACTIVE" -> io.github.pusnejc.workouttracker.sessions.services.model.SessionStatus.ACTIVE;
+            case "COMPLETED" -> io.github.pusnejc.workouttracker.sessions.services.model.SessionStatus.COMPLETED;
+            default -> throw new InvalidQueryParameterException("status", "must be one of: ACTIVE, COMPLETED");
+        };
     }
 
     private static SessionStatus toDto(io.github.pusnejc.workouttracker.sessions.services.model.SessionStatus status) {
@@ -65,6 +81,16 @@ public class SessionsResource implements SessionsApi {
             case ACTIVE -> SessionStatus.ACTIVE;
             case COMPLETED -> SessionStatus.COMPLETED;
         };
+    }
+
+    private static SessionPage toDto(io.github.pusnejc.workouttracker.sessions.services.model.SessionPage sessionPage) {
+        return new SessionPage()
+                .items(sessionPage.sessions().stream()
+                        .map(SessionsResource::toDto)
+                        .toList())
+                .limit(sessionPage.limit())
+                .offset(sessionPage.offset())
+                .total(sessionPage.total());
     }
 
     private static Session toDto(io.github.pusnejc.workouttracker.sessions.services.model.Session session) {
