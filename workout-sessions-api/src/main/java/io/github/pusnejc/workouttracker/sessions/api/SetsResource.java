@@ -4,10 +4,9 @@ import java.net.URI;
 import java.util.UUID;
 
 import io.github.pusnejc.workouttracker.sessions.api.model.CreateSetRequest;
-import io.github.pusnejc.workouttracker.sessions.api.model.Problem;
 import io.github.pusnejc.workouttracker.sessions.api.model.UpdateSetRequest;
 import io.github.pusnejc.workouttracker.sessions.api.model.WorkoutSet;
-import io.github.pusnejc.workouttracker.sessions.api.problems.ProblemMediaType;
+import io.github.pusnejc.workouttracker.sessions.api.problems.Problems;
 import io.github.pusnejc.workouttracker.sessions.services.SessionService;
 import io.github.pusnejc.workouttracker.sessions.services.model.ExerciseSet;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -46,15 +45,7 @@ public class SetsResource implements SetsApi {
     @Override
     public Response updateSet(UUID entryId, UUID setId, UpdateSetRequest updateSetRequest) {
         if (updateSetRequest.getWeightKg() == null && updateSetRequest.getReps() == null) {
-            return Response.status(422)
-                    .type(ProblemMediaType.APPLICATION_PROBLEM_JSON)
-                    .entity(new Problem()
-                            .type(Problem.TypeEnum.ABOUT_BLANK)
-                            .title("Unprocessable Content")
-                            .status(422)
-                            .detail("At least one field must be supplied.")
-                            .code("VALIDATION_FAILED"))
-                    .build();
+            return Problems.validationFailed("At least one field must be supplied.", null);
         }
 
         return Response.ok(toDto(
