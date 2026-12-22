@@ -1,9 +1,11 @@
 package io.github.pusnejc.workouttracker.sessions.services;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -21,6 +23,7 @@ import io.github.pusnejc.workouttracker.sessions.services.exceptions.SetNotFound
 import io.github.pusnejc.workouttracker.sessions.services.model.ExerciseSet;
 import io.github.pusnejc.workouttracker.sessions.services.model.Session;
 import io.github.pusnejc.workouttracker.sessions.services.model.SessionExercise;
+import io.github.pusnejc.workouttracker.sessions.services.model.SessionPage;
 import io.github.pusnejc.workouttracker.sessions.services.model.SessionStatus;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
@@ -52,6 +55,24 @@ public class InMemorySessionService implements SessionService {
     @Override
     public Session getSession(UUID id) {
         return findSessionById(id);
+    }
+
+    @Override
+    public SessionPage listSessions(SessionStatus status, LocalDate from, LocalDate to, int limit, int offset) {
+        List<Session> filteredSessions = sessionsById.values().stream()
+                .filter(session -> session.status() == status)
+                .filter(session -> from == null || !session.startedAt().toLocalDate().isBefore(from))
+                .filter(session -> to == null || !session.startedAt().toLocalDate().isAfter(to))
+                .sorted(Comparator.comparing(Session::startedAt).reversed().thenComparing(Session::id))
+                .toList();
+
+        int total = filteredSessions.size();
+        List<Session> paginatedSessions = filteredSessions.stream()
+                .skip(offset)
+                .limit(limit)
+                .toList();
+
+        return new SessionPage(paginatedSessions, limit, offset, total);
     }
 
     @Override
