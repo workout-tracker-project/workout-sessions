@@ -31,6 +31,12 @@
             <artifactId>workout-sessions-services</artifactId>
             <version>${project.version}</version>
         </dependency>
+        <dependency>
+            <groupId>io.github.pusnejc.workouttracker</groupId>
+            <artifactId>workout-sessions-persistence</artifactId>
+            <version>${project.version}</version>
+            <scope>runtime</scope>
+        </dependency>
     </dependencies>
 
     <build>

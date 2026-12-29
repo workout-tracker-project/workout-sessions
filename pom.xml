@@ -12,6 +12,7 @@
     <modules>
         <module>workout-sessions-api</module>
         <module>workout-sessions-services</module>
+        <module>workout-sessions-persistence</module>
     </modules>
 
     <properties>
