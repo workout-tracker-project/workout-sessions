@@ -65,4 +65,9 @@
             </column>
         </createTable>
     </changeSet>
+
+    <changeSet id="4-single-active-session-index" author="pusnejc">
+        <sql>CREATE UNIQUE INDEX session_single_active ON workout_session ((true)) WHERE finished_at IS NULL</sql>
+        <rollback>DROP INDEX session_single_active</rollback>
+    </changeSet>
 </databaseChangeLog>
