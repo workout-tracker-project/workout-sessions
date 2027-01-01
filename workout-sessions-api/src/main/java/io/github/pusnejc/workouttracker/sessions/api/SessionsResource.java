@@ -34,13 +34,13 @@ public class SessionsResource implements SessionsApi {
 
     @Override
     public Response completeSession(UUID sessionId, CompleteSessionRequest completeSessionRequest) {
-        Session session = toDto(sessionService.completeSession(sessionId));
+        Session session = toDto(sessionService.completeSession(sessionId).summary());
         return Response.ok(session).build();
     }
 
     @Override
     public Response createSession() {
-        Session session = toDto(sessionService.startSession());
+        Session session = toDto(sessionService.startSession().summary());
         URI location = uriInfo.getAbsolutePathBuilder().path(session.getId().toString()).build();
         return Response.created(location).entity(session).build();
     }
@@ -93,7 +93,7 @@ public class SessionsResource implements SessionsApi {
                 .total(sessionPage.total());
     }
 
-    private static Session toDto(io.github.pusnejc.workouttracker.sessions.services.model.Session session) {
+    private static Session toDto(io.github.pusnejc.workouttracker.sessions.services.model.SessionSummary session) {
         return new Session()
                 .id(session.id())
                 .startedAt(session.startedAt())

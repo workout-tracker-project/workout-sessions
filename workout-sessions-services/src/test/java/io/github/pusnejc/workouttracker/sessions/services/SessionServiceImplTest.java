@@ -41,6 +41,7 @@ import io.github.pusnejc.workouttracker.sessions.services.model.Session;
 import io.github.pusnejc.workouttracker.sessions.services.model.SessionExercise;
 import io.github.pusnejc.workouttracker.sessions.services.model.SessionPage;
 import io.github.pusnejc.workouttracker.sessions.services.model.SessionStatus;
+import io.github.pusnejc.workouttracker.sessions.services.model.SessionSummary;
 
 @ExtendWith(MockitoExtension.class)
 class SessionServiceImplTest {
@@ -100,8 +101,8 @@ class SessionServiceImplTest {
     @Test
     void listSessionsReturnsThePageFromStorage() {
         SessionPage page = new SessionPage(List.of(
-                new Session(UUID.randomUUID(), OffsetDateTime.now(), null, List.of()),
-                new Session(UUID.randomUUID(), OffsetDateTime.now(), null, List.of())), 2, 1, 4);
+                new SessionSummary(UUID.randomUUID(), OffsetDateTime.now(), null),
+                new SessionSummary(UUID.randomUUID(), OffsetDateTime.now(), null)), 2, 1, 4);
 
         when(sessionDao.findPage(SessionStatus.ACTIVE, null, null, 2, 1)).thenReturn(page);
 

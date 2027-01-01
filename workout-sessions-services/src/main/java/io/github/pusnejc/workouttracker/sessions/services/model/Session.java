@@ -6,6 +6,10 @@ import java.util.UUID;
 
 public record Session(UUID id, OffsetDateTime startedAt, OffsetDateTime finishedAt, List<SessionExercise> exercises) {
     public SessionStatus status() {
-        return finishedAt == null ? SessionStatus.ACTIVE : SessionStatus.COMPLETED;
+        return summary().status();
+    }
+
+    public SessionSummary summary() {
+        return new SessionSummary(id, startedAt, finishedAt);
     }
 }
