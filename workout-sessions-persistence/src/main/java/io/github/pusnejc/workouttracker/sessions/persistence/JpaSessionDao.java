@@ -65,7 +65,12 @@ public class JpaSessionDao implements SessionDao {
 
     @Override
     public Optional<Session> findByEntryIdForUpdate(UUID entryId) {
-        return sessionEntityRepository.findSessionIdByEntryId(entryId).flatMap(this::findByIdForUpdate);
+        // The entry can be deleted between looking up its session and locking that
+        // session, so check again once the lock is held.
+        return sessionEntityRepository.findSessionIdByEntryId(entryId)
+                .flatMap(this::findByIdForUpdate)
+                .filter(session -> session.exercises().stream()
+                        .anyMatch(exercise -> exercise.id().equals(entryId)));
     }
 
     @Override
