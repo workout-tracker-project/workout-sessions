@@ -14,7 +14,7 @@ The Workout Sessions service lets a lifter start a workout, add exercises from t
 
 Requires Java 25. Maven is provided through the wrapper.
 
-Build:
+Build and run all tests:
 
 ```powershell
 .\mvnw.cmd clean verify
@@ -36,7 +36,17 @@ Run in development mode (the API is served at `http://localhost:8081/v1`):
 
 Adding exercises to a session looks them up in the [Exercise Catalogue](https://github.com/workout-tracker-project/exercise-catalogue), which must be running on `http://localhost:8080`.
 
-Automated tests will be added later.
+Run the unit tests (they mock storage and the Exercise Catalogue, so they need neither the database nor the catalogue):
+
+```powershell
+.\mvnw.cmd test
+```
+
+GitHub Actions builds the project and runs the tests on every pull request. A pull request can only be merged into `main` when they pass.
+
+## Ownership
+
+Maintained by [pusnejc](https://github.com/pusnejc).
 
 ## Related links
 
