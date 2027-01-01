@@ -69,10 +69,10 @@ docker pull pusnejc/workout-sessions:latest
 Run it in the database's network (use `pusnejc/workout-sessions:latest` as the last argument for the pulled image):
 
 ```powershell
-docker run --rm --name workout-sessions -p 8081:8081 --network workout-sessions_default -e QUARKUS_DATASOURCE_JDBC_URL=jdbc:postgresql://postgres:5432/workout_sessions -e QUARKUS_REST_CLIENT_CATALOGUE_URL=http://host.docker.internal:8080/v1 workout-sessions
+docker run --rm --name workout-sessions -p 8081:8081 --network workout-sessions_default --add-host=host.docker.internal:host-gateway -e QUARKUS_DATASOURCE_JDBC_URL=jdbc:postgresql://postgres:5432/workout_sessions -e QUARKUS_REST_CLIENT_CATALOGUE_URL=http://host.docker.internal:8080/v1 workout-sessions
 ```
 
-The API is then served at `http://localhost:8081/v1`. `--network workout-sessions_default` joins the network Docker Compose created for the database, where the database is reachable as `postgres` on its internal port `5432`; inside a container, `localhost` would be the container itself. `host.docker.internal` is Docker Desktop's name for your computer, so the service reaches the Exercise Catalogue wherever it is published on port `8080`, either in development mode or as its own container (see its [README](https://github.com/workout-tracker-project/exercise-catalogue#run-in-docker)). Any other setting from `application.properties` can be overridden the same way with an environment variable. Stop the container with `Ctrl+C`.
+The API is then served at `http://localhost:8081/v1`. `--network workout-sessions_default` joins the network Docker Compose created for the database, where the database is reachable as `postgres` on its internal port `5432`; inside a container, `localhost` would be the container itself. `host.docker.internal` is the name for your computer: Docker Desktop provides it automatically, and `--add-host` adds it on Linux, so the service reaches the Exercise Catalogue wherever it is published on port 8080, either in development mode or as its own container (see its [README](https://github.com/workout-tracker-project/exercise-catalogue#run-in-docker)). Any other setting from `application.properties` can be overridden the same way with an environment variable. Stop the container with `Ctrl+C`.
 
 ## Ownership
 
