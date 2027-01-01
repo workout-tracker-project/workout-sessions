@@ -11,8 +11,6 @@ import java.util.UUID;
 import io.github.pusnejc.workouttracker.sessions.services.catalogue.CatalogueExercise;
 import io.github.pusnejc.workouttracker.sessions.services.catalogue.CatalogueLookup;
 import io.github.pusnejc.workouttracker.sessions.services.exceptions.ActiveSessionExistsException;
-import io.github.pusnejc.workouttracker.sessions.services.exceptions.ExerciseAlreadyAddedException;
-import io.github.pusnejc.workouttracker.sessions.services.exceptions.SessionAlreadyCompletedException;
 import io.github.pusnejc.workouttracker.sessions.services.exceptions.SessionExerciseNotFoundException;
 import io.github.pusnejc.workouttracker.sessions.services.exceptions.SessionHasNoSetsException;
 import io.github.pusnejc.workouttracker.sessions.services.exceptions.SessionNotFoundException;
@@ -31,11 +29,13 @@ public class SessionServiceImpl implements SessionService {
 
     private final SessionDao sessionDao;
     private final CatalogueLookup catalogueLookup;
+    private final SessionExerciseWriter sessionExerciseWriter;
 
     @Inject
-    public SessionServiceImpl(CatalogueLookup catalogueLookup, SessionDao sessionDao) {
+    public SessionServiceImpl(CatalogueLookup catalogueLookup, SessionDao sessionDao, SessionExerciseWriter sessionExerciseWriter) {
         this.catalogueLookup = catalogueLookup;
         this.sessionDao = sessionDao;
+        this.sessionExerciseWriter = sessionExerciseWriter;
     }
 
     @Override
@@ -64,8 +64,8 @@ public class SessionServiceImpl implements SessionService {
     @Override
     @Transactional
     public Session completeSession(UUID id) {
-        Session session = findSessionById(id);
-        ensureActive(session);
+        Session session = lockSession(id);
+        SessionRules.ensureActive(session);
 
         boolean hasSets = session.exercises().stream()
                 .anyMatch(exercise -> !exercise.sets().isEmpty());
@@ -79,34 +79,25 @@ public class SessionServiceImpl implements SessionService {
     @Override
     @Transactional
     public void deleteSession(UUID id) {
+        lockSession(id);
         if (!sessionDao.delete(id)) {
             throw new SessionNotFoundException(id);
         }
     }
 
     @Override
-    @Transactional
     public SessionExercise addExercise(UUID sessionId, UUID catalogueExerciseId) {
-        Session session = findSessionById(sessionId);
-        ensureActive(session);
-
-        boolean alreadyAdded = session.exercises().stream()
-                .anyMatch(exercise -> exercise.catalogueExerciseId().equals(catalogueExerciseId));
-        if (alreadyAdded) {
-            throw new ExerciseAlreadyAddedException(sessionId, catalogueExerciseId);
-        }
+        SessionRules.checkCanAddExercise(findSessionById(sessionId), catalogueExerciseId);
 
         CatalogueExercise catalogueExercise = catalogueLookup.getExercise(catalogueExerciseId);
-        SessionExercise sessionExercise = new SessionExercise(UUID.randomUUID(), catalogueExerciseId,
-                catalogueExercise.name(), List.of());
 
-        return sessionDao.addExercise(sessionId, sessionExercise);
+        return sessionExerciseWriter.add(sessionId, catalogueExercise);
     }
 
     @Override
     @Transactional
     public void deleteExercise(UUID sessionId, UUID entryId) {
-        findSessionById(sessionId);
+        lockSession(sessionId);
         if (!sessionDao.deleteExercise(sessionId, entryId)) {
             throw new SessionExerciseNotFoundException(sessionId, entryId);
         }
@@ -115,8 +106,8 @@ public class SessionServiceImpl implements SessionService {
     @Override
     @Transactional
     public ExerciseSet addSet(UUID entryId, BigDecimal weightKg, int reps) {
-        Session session = findSessionByEntry(entryId);
-        ensureActive(session);
+        Session session = lockSessionByEntry(entryId);
+        SessionRules.ensureActive(session);
 
         ExerciseSet set = new ExerciseSet(UUID.randomUUID(), weightKg, reps);
         return sessionDao.addSet(entryId, set);
@@ -125,7 +116,7 @@ public class SessionServiceImpl implements SessionService {
     @Override
     @Transactional
     public ExerciseSet editSet(UUID entryId, UUID setId, BigDecimal weightKg, Integer reps) {
-        Session session = findSessionByEntry(entryId);
+        Session session = lockSessionByEntry(entryId);
         SessionExercise entry = findEntry(session, entryId);
 
         ExerciseSet setToEdit = entry.sets().stream()
@@ -143,7 +134,7 @@ public class SessionServiceImpl implements SessionService {
     @Override
     @Transactional
     public void deleteSet(UUID entryId, UUID setId) {
-        findSessionByEntry(entryId);
+        lockSessionByEntry(entryId);
         if (!sessionDao.deleteSet(entryId, setId)) {
             throw new SetNotFoundException(entryId, setId);
         }
@@ -153,15 +144,12 @@ public class SessionServiceImpl implements SessionService {
         return sessionDao.findById(sessionId).orElseThrow(() -> new SessionNotFoundException(sessionId));
     }
 
-    private static void ensureActive(Session session) {
-        if (session.status() != SessionStatus.ACTIVE) {
-            throw new SessionAlreadyCompletedException(session.id());
-        }
+    private Session lockSession(UUID sessionId) {
+        return sessionDao.findByIdForUpdate(sessionId).orElseThrow(() -> new SessionNotFoundException(sessionId));
     }
 
-    private Session findSessionByEntry(UUID entryId) {
-        return sessionDao.findByEntryId(entryId)
-                .orElseThrow(() -> new SessionExerciseNotFoundException(entryId));
+    private Session lockSessionByEntry(UUID entryId) {
+        return sessionDao.findByEntryIdForUpdate(entryId).orElseThrow(() -> new SessionExerciseNotFoundException(entryId));
     }
 
     private static SessionExercise findEntry(Session session, UUID entryId) {
