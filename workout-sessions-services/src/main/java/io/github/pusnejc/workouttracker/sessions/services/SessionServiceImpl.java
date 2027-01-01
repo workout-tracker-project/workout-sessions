@@ -4,12 +4,9 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
-import java.util.ArrayList;
-import java.util.Comparator;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 
 import io.github.pusnejc.workouttracker.sessions.services.catalogue.CatalogueExercise;
 import io.github.pusnejc.workouttracker.sessions.services.catalogue.CatalogueLookup;
@@ -27,29 +24,31 @@ import io.github.pusnejc.workouttracker.sessions.services.model.SessionPage;
 import io.github.pusnejc.workouttracker.sessions.services.model.SessionStatus;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
+import jakarta.transaction.Transactional;
 
 @ApplicationScoped
 public class SessionServiceImpl implements SessionService {
 
-    private final Map<UUID, Session> sessionsById = new ConcurrentHashMap<>();
-
+    private final SessionDao sessionDao;
     private final CatalogueLookup catalogueLookup;
 
     @Inject
-    public SessionServiceImpl(CatalogueLookup catalogueLookup) {
+    public SessionServiceImpl(CatalogueLookup catalogueLookup, SessionDao sessionDao) {
         this.catalogueLookup = catalogueLookup;
+        this.sessionDao = sessionDao;
     }
 
     @Override
-    public synchronized Session startSession() {
-        boolean hasActive = sessionsById.values().stream()
-                .anyMatch(session -> session.status() == SessionStatus.ACTIVE);
-        if (hasActive) {
+    @Transactional
+    public Session startSession() {
+        if (sessionDao.existsActive()) {
             throw new ActiveSessionExistsException();
         }
-        Session session = new Session(UUID.randomUUID(), OffsetDateTime.now(ZoneOffset.UTC), null, List.of());
-        sessionsById.put(session.id(), session);
-        return session;
+
+        Session session = new Session(UUID.randomUUID(),
+                OffsetDateTime.now(ZoneOffset.UTC).truncatedTo(ChronoUnit.MICROS), null, List.of());
+
+        return sessionDao.create(session);
     }
 
     @Override
@@ -59,24 +58,12 @@ public class SessionServiceImpl implements SessionService {
 
     @Override
     public SessionPage listSessions(SessionStatus status, LocalDate from, LocalDate to, int limit, int offset) {
-        List<Session> filteredSessions = sessionsById.values().stream()
-                .filter(session -> session.status() == status)
-                .filter(session -> from == null || !session.startedAt().toLocalDate().isBefore(from))
-                .filter(session -> to == null || !session.startedAt().toLocalDate().isAfter(to))
-                .sorted(Comparator.comparing(Session::startedAt).reversed().thenComparing(Session::id))
-                .toList();
-
-        int total = filteredSessions.size();
-        List<Session> paginatedSessions = filteredSessions.stream()
-                .skip(offset)
-                .limit(limit)
-                .toList();
-
-        return new SessionPage(paginatedSessions, limit, offset, total);
+        return sessionDao.findPage(status, from, to, limit, offset);
     }
 
     @Override
-    public synchronized Session completeSession(UUID id) {
+    @Transactional
+    public Session completeSession(UUID id) {
         Session session = findSessionById(id);
         ensureActive(session);
 
@@ -86,20 +73,20 @@ public class SessionServiceImpl implements SessionService {
             throw new SessionHasNoSetsException(id);
         }
 
-        Session newSession = session.complete(OffsetDateTime.now(ZoneOffset.UTC));
-        sessionsById.put(session.id(), newSession);
-        return newSession;
+        return sessionDao.complete(id, OffsetDateTime.now(ZoneOffset.UTC).truncatedTo(ChronoUnit.MICROS));
     }
 
     @Override
-    public synchronized void deleteSession(UUID id) {
-        if (sessionsById.remove(id) == null) {
+    @Transactional
+    public void deleteSession(UUID id) {
+        if (!sessionDao.delete(id)) {
             throw new SessionNotFoundException(id);
         }
     }
 
     @Override
-    public synchronized SessionExercise addExercise(UUID sessionId, UUID catalogueExerciseId) {
+    @Transactional
+    public SessionExercise addExercise(UUID sessionId, UUID catalogueExerciseId) {
         Session session = findSessionById(sessionId);
         ensureActive(session);
 
@@ -113,47 +100,31 @@ public class SessionServiceImpl implements SessionService {
         SessionExercise sessionExercise = new SessionExercise(UUID.randomUUID(), catalogueExerciseId,
                 catalogueExercise.name(), List.of());
 
-        List<SessionExercise> newExercises = new ArrayList<>(session.exercises());
-        newExercises.add(sessionExercise);
-        Session newSession = new Session(session.id(), session.startedAt(), session.finishedAt(),
-                List.copyOf(newExercises));
-        sessionsById.put(sessionId, newSession);
-
-        return sessionExercise;
+        return sessionDao.addExercise(sessionId, sessionExercise);
     }
 
     @Override
-    public synchronized void deleteExercise(UUID sessionId, UUID entryId) {
-        Session session = findSessionById(sessionId);
-
-        List<SessionExercise> exercises = new ArrayList<>(session.exercises());
-        boolean removed = exercises.removeIf(exercise -> exercise.id().equals(entryId));
-        if (!removed) {
+    @Transactional
+    public void deleteExercise(UUID sessionId, UUID entryId) {
+        findSessionById(sessionId);
+        if (!sessionDao.deleteExercise(sessionId, entryId)) {
             throw new SessionExerciseNotFoundException(sessionId, entryId);
         }
-        Session newSession = new Session(session.id(), session.startedAt(), session.finishedAt(),
-                List.copyOf(exercises));
-        sessionsById.put(sessionId, newSession);
     }
 
     @Override
-    public synchronized ExerciseSet addSet(UUID entryId, BigDecimal weightKg, int reps) {
+    @Transactional
+    public ExerciseSet addSet(UUID entryId, BigDecimal weightKg, int reps) {
         Session session = findSessionByEntry(entryId);
         ensureActive(session);
 
-        SessionExercise entry = findEntry(session, entryId);
         ExerciseSet set = new ExerciseSet(UUID.randomUUID(), weightKg, reps);
-
-        List<ExerciseSet> newSets = new ArrayList<>(entry.sets());
-        newSets.add(set);
-
-        Session newSession = session.withExercise(entry.withSets(newSets));
-        sessionsById.put(session.id(), newSession);
-        return set;
+        return sessionDao.addSet(entryId, set);
     }
 
     @Override
-    public synchronized ExerciseSet editSet(UUID entryId, UUID setId, BigDecimal weightKg, Integer reps) {
+    @Transactional
+    public ExerciseSet editSet(UUID entryId, UUID setId, BigDecimal weightKg, Integer reps) {
         Session session = findSessionByEntry(entryId);
         SessionExercise entry = findEntry(session, entryId);
 
@@ -161,40 +132,25 @@ public class SessionServiceImpl implements SessionService {
                 .filter(set -> set.id().equals(setId))
                 .findFirst()
                 .orElseThrow(() -> new SetNotFoundException(entryId, setId));
+
         ExerciseSet editedSet = new ExerciseSet(setToEdit.id(),
                 weightKg != null ? weightKg : setToEdit.weightKg(),
                 reps != null ? reps : setToEdit.reps());
 
-        List<ExerciseSet> newSets = entry.sets().stream()
-                .map(set -> set.id().equals(setId) ? editedSet : set)
-                .toList();
-        Session newSession = session.withExercise(entry.withSets(newSets));
-        sessionsById.put(session.id(), newSession);
-
-        return editedSet;
+        return sessionDao.updateSet(entryId, editedSet);
     }
 
     @Override
-    public synchronized void deleteSet(UUID entryId, UUID setId) {
-        Session session = findSessionByEntry(entryId);
-        SessionExercise entry = findEntry(session, entryId);
-
-        List<ExerciseSet> newSets = new ArrayList<>(entry.sets());
-        boolean removed = newSets.removeIf(set -> set.id().equals(setId));
-        if (!removed) {
+    @Transactional
+    public void deleteSet(UUID entryId, UUID setId) {
+        findSessionByEntry(entryId);
+        if (!sessionDao.deleteSet(entryId, setId)) {
             throw new SetNotFoundException(entryId, setId);
         }
-
-        Session newSession = session.withExercise(entry.withSets(newSets));
-        sessionsById.put(session.id(), newSession);
     }
 
     private Session findSessionById(UUID sessionId) {
-        Session session = sessionsById.get(sessionId);
-        if (session == null) {
-            throw new SessionNotFoundException(sessionId);
-        }
-        return session;
+        return sessionDao.findById(sessionId).orElseThrow(() -> new SessionNotFoundException(sessionId));
     }
 
     private static void ensureActive(Session session) {
@@ -204,9 +160,7 @@ public class SessionServiceImpl implements SessionService {
     }
 
     private Session findSessionByEntry(UUID entryId) {
-        return sessionsById.values().stream()
-                .filter(session -> session.exercises().stream().anyMatch(exercise -> exercise.id().equals(entryId)))
-                .findFirst()
+        return sessionDao.findByEntryId(entryId)
                 .orElseThrow(() -> new SessionExerciseNotFoundException(entryId));
     }
 
