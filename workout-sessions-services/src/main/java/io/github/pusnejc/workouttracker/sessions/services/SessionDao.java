@@ -5,6 +5,7 @@ import java.time.OffsetDateTime;
 import java.util.Optional;
 import java.util.UUID;
 
+import io.github.pusnejc.workouttracker.sessions.services.exceptions.ActiveSessionExistsException;
 import io.github.pusnejc.workouttracker.sessions.services.model.ExerciseSet;
 import io.github.pusnejc.workouttracker.sessions.services.model.Session;
 import io.github.pusnejc.workouttracker.sessions.services.model.SessionExercise;
@@ -19,6 +20,11 @@ public interface SessionDao {
     SessionPage findPage(SessionStatus status, LocalDate from, LocalDate to, int limit, int offset);
     
     // session
+    /**
+     * Stores a new active session.
+     *
+     * @throws ActiveSessionExistsException if another session is already active
+     */
     Session create(Session session);
     Session complete(UUID sessionId, OffsetDateTime finishedAt);
     boolean delete(UUID sessionId);

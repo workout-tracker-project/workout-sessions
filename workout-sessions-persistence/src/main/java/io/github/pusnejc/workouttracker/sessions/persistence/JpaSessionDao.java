@@ -6,7 +6,10 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import org.hibernate.exception.ConstraintViolationException;
+
 import io.github.pusnejc.workouttracker.sessions.services.SessionDao;
+import io.github.pusnejc.workouttracker.sessions.services.exceptions.ActiveSessionExistsException;
 import io.github.pusnejc.workouttracker.sessions.services.model.ExerciseSet;
 import io.github.pusnejc.workouttracker.sessions.services.model.Session;
 import io.github.pusnejc.workouttracker.sessions.services.model.SessionExercise;
@@ -15,6 +18,7 @@ import io.github.pusnejc.workouttracker.sessions.services.model.SessionStatus;
 import io.quarkus.hibernate.orm.panache.PanacheQuery;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
+import jakarta.persistence.PersistenceException;
 
 @ApplicationScoped
 public class JpaSessionDao implements SessionDao {
@@ -54,7 +58,14 @@ public class JpaSessionDao implements SessionDao {
     @Override
     public Session create(Session session) {
         SessionEntity entity = new SessionEntity(session.id(), session.startedAt());
-        sessionEntityRepository.persist(entity);
+        try {
+            sessionEntityRepository.persistAndFlush(entity);
+        } catch (PersistenceException e) {
+            if (isViolationOf(e, "session_single_active")) {
+                throw new ActiveSessionExistsException();
+            }
+            throw e;
+        }
         return toDomain(entity);
     }
 
@@ -106,6 +117,16 @@ public class JpaSessionDao implements SessionDao {
     @Override
     public boolean deleteSet(UUID entryId, UUID setId) {
         return findExerciseEntity(entryId).removeSet(setId);
+    }
+
+    private static boolean isViolationOf(Throwable e, String constraintName) {
+        for (Throwable t = e; t != null; t = t.getCause()) {
+            if (t instanceof ConstraintViolationException cve
+                    && constraintName.equals(cve.getConstraintName())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private SessionExerciseEntity findExerciseEntity(UUID entryId) {
