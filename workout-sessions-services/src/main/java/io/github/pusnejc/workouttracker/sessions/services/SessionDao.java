@@ -18,7 +18,22 @@ public interface SessionDao {
     Optional<Session> findByEntryId(UUID entryId);
     boolean existsActive();
     SessionPage findPage(SessionStatus status, LocalDate from, LocalDate to, int limit, int offset);
-    
+
+    // locking reads, used before changing a session
+    /**
+     * Like {@link #findById}, but locks the session until the current transaction ends,
+     * so concurrent changes to the same session run one after another.
+     * Must be called inside a transaction.
+     */
+    Optional<Session> findByIdForUpdate(UUID sessionId);
+
+    /**
+     * Like {@link #findByEntryId}, but locks the entry's session.
+     *
+     * @see #findByIdForUpdate
+     */
+    Optional<Session> findByEntryIdForUpdate(UUID entryId);
+
     // session
     /**
      * Stores a new active session.

@@ -4,6 +4,7 @@ import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 import io.github.pusnejc.workouttracker.sessions.services.model.SessionStatus;
@@ -37,5 +38,14 @@ public class SessionEntityRepository implements PanacheRepositoryBase<SessionEnt
         }
 
         return find(query.toString(), Sort.descending("startedAt").and("id"), params);
+    }
+
+    // Selects only the ID: loading the session here would put it in the persistence context
+    // before it is locked, and the lock would not refresh its state.
+    public Optional<UUID> findSessionIdByEntryId(UUID entryId) {
+        return getEntityManager()
+                .createQuery("select e.session.id from SessionExerciseEntity e where e.id = :id", UUID.class)
+                .setParameter("id", entryId)
+                .getResultStream().findFirst();
     }
 }

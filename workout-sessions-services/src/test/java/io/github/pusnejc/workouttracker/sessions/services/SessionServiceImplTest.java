@@ -50,6 +50,8 @@ class SessionServiceImplTest {
     private SessionDao sessionDao;
     @Mock
     private CatalogueLookup catalogueLookup;
+    @Mock
+    private SessionExerciseWriter sessionExerciseWriter;
     @InjectMocks
     private SessionServiceImpl sessionService;
 
@@ -123,7 +125,7 @@ class SessionServiceImplTest {
                                 List.of())));
         Session completed = new Session(session.id(), session.startedAt(), OffsetDateTime.now(), session.exercises());
 
-        when(sessionDao.findById(session.id())).thenReturn(Optional.of(session));
+        when(sessionDao.findByIdForUpdate(session.id())).thenReturn(Optional.of(session));
         when(sessionDao.complete(eq(session.id()), any())).thenReturn(completed);
 
         assertSame(completed, sessionService.completeSession(session.id()));
@@ -136,7 +138,7 @@ class SessionServiceImplTest {
     void completeSessionThrowsWhenTheSessionDoesNotExist() {
         UUID id = UUID.randomUUID();
 
-        when(sessionDao.findById(id)).thenReturn(Optional.empty());
+        when(sessionDao.findByIdForUpdate(id)).thenReturn(Optional.empty());
 
         assertThrows(SessionNotFoundException.class, () -> sessionService.completeSession(id));
         verify(sessionDao, never()).complete(any(), any());
@@ -146,7 +148,7 @@ class SessionServiceImplTest {
     void completeSessionThrowsWhenTheSessionIsAlreadyCompleted() {
         Session session = new Session(UUID.randomUUID(), OffsetDateTime.now(), OffsetDateTime.now(), List.of());
 
-        when(sessionDao.findById(session.id())).thenReturn(Optional.of(session));
+        when(sessionDao.findByIdForUpdate(session.id())).thenReturn(Optional.of(session));
 
         assertThrows(SessionAlreadyCompletedException.class, () -> sessionService.completeSession(session.id()));
         verify(sessionDao, never()).complete(any(), any());
@@ -156,7 +158,7 @@ class SessionServiceImplTest {
     void completeSessionThrowsWhenTheSessionHasNoExercises() {
         Session session = new Session(UUID.randomUUID(), OffsetDateTime.now(), null, List.of());
 
-        when(sessionDao.findById(session.id())).thenReturn(Optional.of(session));
+        when(sessionDao.findByIdForUpdate(session.id())).thenReturn(Optional.of(session));
 
         assertThrows(SessionHasNoSetsException.class, () -> sessionService.completeSession(session.id()));
         verify(sessionDao, never()).complete(any(), any());
@@ -169,7 +171,7 @@ class SessionServiceImplTest {
                         new SessionExercise(UUID.randomUUID(), UUID.randomUUID(), "Barbell Row", List.of()),
                         new SessionExercise(UUID.randomUUID(), UUID.randomUUID(), "Dumbbell Row", List.of())));
 
-        when(sessionDao.findById(session.id())).thenReturn(Optional.of(session));
+        when(sessionDao.findByIdForUpdate(session.id())).thenReturn(Optional.of(session));
 
         assertThrows(SessionHasNoSetsException.class, () -> sessionService.completeSession(session.id()));
         verify(sessionDao, never()).complete(any(), any());
@@ -178,7 +180,9 @@ class SessionServiceImplTest {
     @Test
     void deleteSessionDeletesTheSessionFromStorage() {
         UUID id = UUID.randomUUID();
+        Session session = new Session(id, OffsetDateTime.now(), null, List.of());
 
+        when(sessionDao.findByIdForUpdate(id)).thenReturn(Optional.of(session));
         when(sessionDao.delete(id)).thenReturn(true);
 
         assertDoesNotThrow(() -> sessionService.deleteSession(id));
@@ -188,16 +192,14 @@ class SessionServiceImplTest {
     void deleteSessionThrowsWhenTheSessionDoesNotExist() {
         UUID id = UUID.randomUUID();
 
-        when(sessionDao.delete(id)).thenReturn(false);
+        when(sessionDao.findByIdForUpdate(id)).thenReturn(Optional.empty());
 
         assertThrows(SessionNotFoundException.class, () -> sessionService.deleteSession(id));
+        verify(sessionDao, never()).delete(any());
     }
 
-    @Captor
-    private ArgumentCaptor<SessionExercise> sessionExerciseCaptor;
-
     @Test
-    void addExerciseStoresTheEntryWithTheCatalogueName() {
+    void addExercisePassesTheCatalogueExerciseToTheWriter() {
         Session session = new Session(UUID.randomUUID(), OffsetDateTime.now(), null, List.of());
         CatalogueExercise catalogueExercise = new CatalogueExercise(UUID.randomUUID(), "Barbell Overhead Press");
         SessionExercise stored = new SessionExercise(UUID.randomUUID(), catalogueExercise.id(),
@@ -205,18 +207,11 @@ class SessionServiceImplTest {
 
         when(sessionDao.findById(session.id())).thenReturn(Optional.of(session));
         when(catalogueLookup.getExercise(catalogueExercise.id())).thenReturn(catalogueExercise);
-        when(sessionDao.addExercise(eq(session.id()), any())).thenReturn(stored);
+        when(sessionExerciseWriter.add(session.id(), catalogueExercise)).thenReturn(stored);
 
         SessionExercise added = sessionService.addExercise(session.id(), catalogueExercise.id());
 
         assertSame(stored, added);
-
-        verify(sessionDao).addExercise(eq(session.id()), sessionExerciseCaptor.capture());
-        SessionExercise captured = sessionExerciseCaptor.getValue();
-        assertNotNull(captured.id());
-        assertEquals(catalogueExercise.id(), captured.catalogueExerciseId());
-        assertEquals(catalogueExercise.name(), captured.name());
-        assertTrue(captured.sets().isEmpty());
     }
 
     @Test
@@ -226,7 +221,8 @@ class SessionServiceImplTest {
         when(sessionDao.findById(id)).thenReturn(Optional.empty());
 
         assertThrows(SessionNotFoundException.class, () -> sessionService.addExercise(id, UUID.randomUUID()));
-        verify(sessionDao, never()).addExercise(any(), any());
+        verify(catalogueLookup, never()).getExercise(any());
+        verify(sessionExerciseWriter, never()).add(any(), any());
     }
 
     @Test
@@ -237,7 +233,8 @@ class SessionServiceImplTest {
 
         assertThrows(SessionAlreadyCompletedException.class,
                 () -> sessionService.addExercise(session.id(), UUID.randomUUID()));
-        verify(sessionDao, never()).addExercise(any(), any());
+        verify(catalogueLookup, never()).getExercise(any());
+        verify(sessionExerciseWriter, never()).add(any(), any());
     }
 
     @Test
@@ -250,7 +247,8 @@ class SessionServiceImplTest {
 
         assertThrows(ExerciseAlreadyAddedException.class,
                 () -> sessionService.addExercise(session.id(), catalogueExerciseId));
-        verify(sessionDao, never()).addExercise(any(), any());
+        verify(catalogueLookup, never()).getExercise(any());
+        verify(sessionExerciseWriter, never()).add(any(), any());
     }
 
     @Test
@@ -264,7 +262,7 @@ class SessionServiceImplTest {
 
         assertThrows(CatalogueExerciseNotFoundException.class,
                 () -> sessionService.addExercise(session.id(), catalogueExerciseId));
-        verify(sessionDao, never()).addExercise(any(), any());
+        verify(sessionExerciseWriter, never()).add(any(), any());
     }
 
     @Test
@@ -273,7 +271,7 @@ class SessionServiceImplTest {
         Session session = new Session(UUID.randomUUID(), OffsetDateTime.now(), null,
                 List.of(new SessionExercise(sessionExerciseId, UUID.randomUUID(), "Barbell Row", List.of())));
 
-        when(sessionDao.findById(session.id())).thenReturn(Optional.of(session));
+        when(sessionDao.findByIdForUpdate(session.id())).thenReturn(Optional.of(session));
         when(sessionDao.deleteExercise(session.id(), sessionExerciseId)).thenReturn(true);
 
         sessionService.deleteExercise(session.id(), sessionExerciseId);
@@ -287,7 +285,7 @@ class SessionServiceImplTest {
         Session session = new Session(UUID.randomUUID(), OffsetDateTime.now(), OffsetDateTime.now(),
                 List.of(new SessionExercise(sessionExerciseId, UUID.randomUUID(), "Barbell Row", List.of())));
 
-        when(sessionDao.findById(session.id())).thenReturn(Optional.of(session));
+        when(sessionDao.findByIdForUpdate(session.id())).thenReturn(Optional.of(session));
         when(sessionDao.deleteExercise(session.id(), sessionExerciseId)).thenReturn(true);
 
         sessionService.deleteExercise(session.id(), sessionExerciseId);
@@ -299,7 +297,7 @@ class SessionServiceImplTest {
     void deleteExerciseThrowsWhenTheSessionDoesNotExist() {
         UUID id = UUID.randomUUID();
 
-        when(sessionDao.findById(id)).thenReturn(Optional.empty());
+        when(sessionDao.findByIdForUpdate(id)).thenReturn(Optional.empty());
 
         assertThrows(SessionNotFoundException.class, () -> sessionService.deleteExercise(id, UUID.randomUUID()));
         verify(sessionDao, never()).deleteExercise(any(), any());
@@ -310,7 +308,7 @@ class SessionServiceImplTest {
         Session session = new Session(UUID.randomUUID(), OffsetDateTime.now(), null, List.of());
         UUID sessionExerciseId = UUID.randomUUID();
 
-        when(sessionDao.findById(session.id())).thenReturn(Optional.of(session));
+        when(sessionDao.findByIdForUpdate(session.id())).thenReturn(Optional.of(session));
         when(sessionDao.deleteExercise(session.id(), sessionExerciseId)).thenReturn(false);
 
         assertThrows(SessionExerciseNotFoundException.class,
@@ -327,7 +325,7 @@ class SessionServiceImplTest {
                 List.of(new SessionExercise(sessionExerciseId, UUID.randomUUID(), "Lateral Raise", List.of())));
         ExerciseSet stored = new ExerciseSet(UUID.randomUUID(), BigDecimal.valueOf(10.0), 5);
 
-        when(sessionDao.findByEntryId(sessionExerciseId)).thenReturn(Optional.of(session));
+        when(sessionDao.findByEntryIdForUpdate(sessionExerciseId)).thenReturn(Optional.of(session));
         when(sessionDao.addSet(eq(sessionExerciseId), any())).thenReturn(stored);
 
         ExerciseSet added = sessionService.addSet(sessionExerciseId, BigDecimal.valueOf(10.0), 5);
@@ -345,7 +343,7 @@ class SessionServiceImplTest {
     void addSetThrowsWhenTheSessionExerciseDoesNotExist() {
         UUID sessionExerciseId = UUID.randomUUID();
 
-        when(sessionDao.findByEntryId(sessionExerciseId)).thenReturn(Optional.empty());
+        when(sessionDao.findByEntryIdForUpdate(sessionExerciseId)).thenReturn(Optional.empty());
 
         assertThrows(SessionExerciseNotFoundException.class,
                 () -> sessionService.addSet(sessionExerciseId, BigDecimal.valueOf(10.0), 5));
@@ -358,7 +356,7 @@ class SessionServiceImplTest {
         Session session = new Session(UUID.randomUUID(), OffsetDateTime.now(), OffsetDateTime.now(),
                 List.of(new SessionExercise(sessionExerciseId, UUID.randomUUID(), "Lateral Raise", List.of())));
 
-        when(sessionDao.findByEntryId(sessionExerciseId)).thenReturn(Optional.of(session));
+        when(sessionDao.findByEntryIdForUpdate(sessionExerciseId)).thenReturn(Optional.of(session));
 
         assertThrows(SessionAlreadyCompletedException.class,
                 () -> sessionService.addSet(sessionExerciseId, BigDecimal.valueOf(10.0), 5));
@@ -377,7 +375,7 @@ class SessionServiceImplTest {
                         List.of(new ExerciseSet(setId, BigDecimal.valueOf(10.0), 5)))));
         ExerciseSet updated = new ExerciseSet(setId, BigDecimal.valueOf(12.5), 6);
 
-        when(sessionDao.findByEntryId(sessionExerciseId)).thenReturn(Optional.of(session));
+        when(sessionDao.findByEntryIdForUpdate(sessionExerciseId)).thenReturn(Optional.of(session));
         when(sessionDao.updateSet(eq(sessionExerciseId), any())).thenReturn(updated);
 
         ExerciseSet edited = sessionService.editSet(sessionExerciseId, setId, BigDecimal.valueOf(12.5), 6);
@@ -400,7 +398,7 @@ class SessionServiceImplTest {
                         List.of(new ExerciseSet(setId, BigDecimal.valueOf(10.0), 5)))));
         ExerciseSet updated = new ExerciseSet(setId, BigDecimal.valueOf(12.5), 5);
 
-        when(sessionDao.findByEntryId(sessionExerciseId)).thenReturn(Optional.of(session));
+        when(sessionDao.findByEntryIdForUpdate(sessionExerciseId)).thenReturn(Optional.of(session));
         when(sessionDao.updateSet(eq(sessionExerciseId), any())).thenReturn(updated);
 
         ExerciseSet edited = sessionService.editSet(sessionExerciseId, setId, BigDecimal.valueOf(12.5), null);
@@ -423,7 +421,7 @@ class SessionServiceImplTest {
                         List.of(new ExerciseSet(setId, BigDecimal.valueOf(10.0), 5)))));
         ExerciseSet updated = new ExerciseSet(setId, BigDecimal.valueOf(10.0), 6);
 
-        when(sessionDao.findByEntryId(sessionExerciseId)).thenReturn(Optional.of(session));
+        when(sessionDao.findByEntryIdForUpdate(sessionExerciseId)).thenReturn(Optional.of(session));
         when(sessionDao.updateSet(eq(sessionExerciseId), any())).thenReturn(updated);
 
         ExerciseSet edited = sessionService.editSet(sessionExerciseId, setId, null, 6);
@@ -446,7 +444,7 @@ class SessionServiceImplTest {
                         List.of(new ExerciseSet(setId, BigDecimal.valueOf(10.0), 5)))));
         ExerciseSet updated = new ExerciseSet(setId, BigDecimal.valueOf(12.5), 6);
 
-        when(sessionDao.findByEntryId(sessionExerciseId)).thenReturn(Optional.of(session));
+        when(sessionDao.findByEntryIdForUpdate(sessionExerciseId)).thenReturn(Optional.of(session));
         when(sessionDao.updateSet(eq(sessionExerciseId), any())).thenReturn(updated);
 
         ExerciseSet edited = sessionService.editSet(sessionExerciseId, setId, BigDecimal.valueOf(12.5), 6);
@@ -464,7 +462,7 @@ class SessionServiceImplTest {
     void editSetThrowsWhenTheSessionExerciseDoesNotExist() {
         UUID sessionExerciseId = UUID.randomUUID();
 
-        when(sessionDao.findByEntryId(sessionExerciseId)).thenReturn(Optional.empty());
+        when(sessionDao.findByEntryIdForUpdate(sessionExerciseId)).thenReturn(Optional.empty());
 
         assertThrows(SessionExerciseNotFoundException.class,
                 () -> sessionService.editSet(sessionExerciseId, UUID.randomUUID(), BigDecimal.valueOf(10.0), 5));
@@ -478,7 +476,7 @@ class SessionServiceImplTest {
                 List.of(new SessionExercise(sessionExerciseId, UUID.randomUUID(), "Lateral Raise",
                         List.of(new ExerciseSet(UUID.randomUUID(), BigDecimal.valueOf(10.0), 5)))));
 
-        when(sessionDao.findByEntryId(sessionExerciseId)).thenReturn(Optional.of(session));
+        when(sessionDao.findByEntryIdForUpdate(sessionExerciseId)).thenReturn(Optional.of(session));
 
         assertThrows(SetNotFoundException.class,
                 () -> sessionService.editSet(sessionExerciseId, UUID.randomUUID(), BigDecimal.valueOf(10.0), 5));
@@ -493,7 +491,7 @@ class SessionServiceImplTest {
                 List.of(new SessionExercise(sessionExerciseId, UUID.randomUUID(), "Leg Extension",
                         List.of(new ExerciseSet(setId, BigDecimal.valueOf(10.0), 5)))));
 
-        when(sessionDao.findByEntryId(sessionExerciseId)).thenReturn(Optional.of(session));
+        when(sessionDao.findByEntryIdForUpdate(sessionExerciseId)).thenReturn(Optional.of(session));
         when(sessionDao.deleteSet(sessionExerciseId, setId)).thenReturn(true);
 
         sessionService.deleteSet(sessionExerciseId, setId);
@@ -509,7 +507,7 @@ class SessionServiceImplTest {
                 List.of(new SessionExercise(sessionExerciseId, UUID.randomUUID(), "Leg Extension",
                         List.of(new ExerciseSet(setId, BigDecimal.valueOf(10.0), 5)))));
 
-        when(sessionDao.findByEntryId(sessionExerciseId)).thenReturn(Optional.of(session));
+        when(sessionDao.findByEntryIdForUpdate(sessionExerciseId)).thenReturn(Optional.of(session));
         when(sessionDao.deleteSet(sessionExerciseId, setId)).thenReturn(true);
 
         sessionService.deleteSet(sessionExerciseId, setId);
@@ -521,7 +519,7 @@ class SessionServiceImplTest {
     void deleteSetThrowsWhenTheSessionExerciseDoesNotExist() {
         UUID sessionExerciseId = UUID.randomUUID();
 
-        when(sessionDao.findByEntryId(sessionExerciseId)).thenReturn(Optional.empty());
+        when(sessionDao.findByEntryIdForUpdate(sessionExerciseId)).thenReturn(Optional.empty());
 
         assertThrows(SessionExerciseNotFoundException.class,
                 () -> sessionService.deleteSet(sessionExerciseId, UUID.randomUUID()));
@@ -537,7 +535,7 @@ class SessionServiceImplTest {
                         List.of(new ExerciseSet(UUID.randomUUID(), BigDecimal.valueOf(10.0), 5)))));
         UUID setId = UUID.randomUUID();
 
-        when(sessionDao.findByEntryId(sessionExerciseId)).thenReturn(Optional.of(session));
+        when(sessionDao.findByEntryIdForUpdate(sessionExerciseId)).thenReturn(Optional.of(session));
         when(sessionDao.deleteSet(sessionExerciseId, setId)).thenReturn(false);
 
         assertThrows(SetNotFoundException.class,

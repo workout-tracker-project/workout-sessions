@@ -19,6 +19,7 @@ import io.github.pusnejc.workouttracker.sessions.services.model.SessionSummary;
 import io.quarkus.hibernate.orm.panache.PanacheQuery;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
+import jakarta.persistence.LockModeType;
 import jakarta.persistence.PersistenceException;
 
 @ApplicationScoped
@@ -54,6 +55,22 @@ public class JpaSessionDao implements SessionDao {
         List<SessionEntity> items = query.range(offset, lastIndex).list();
         long total = query.count();
         return new SessionPage(items.stream().map(this::toSummary).toList(), limit, offset, (int) total);
+    }
+
+    @Override
+    public Optional<Session> findByIdForUpdate(UUID sessionId) {
+        return sessionEntityRepository.findByIdOptional(sessionId, LockModeType.PESSIMISTIC_WRITE)
+                .map(this::toDomain);
+    }
+
+    @Override
+    public Optional<Session> findByEntryIdForUpdate(UUID entryId) {
+        // The entry can be deleted between looking up its session and locking that
+        // session, so check again once the lock is held.
+        return sessionEntityRepository.findSessionIdByEntryId(entryId)
+                .flatMap(this::findByIdForUpdate)
+                .filter(session -> session.exercises().stream()
+                        .anyMatch(exercise -> exercise.id().equals(entryId)));
     }
 
     @Override
