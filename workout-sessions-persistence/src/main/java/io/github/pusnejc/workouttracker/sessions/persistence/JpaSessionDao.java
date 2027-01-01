@@ -18,7 +18,7 @@ import jakarta.inject.Inject;
 
 @ApplicationScoped
 public class JpaSessionDao implements SessionDao {
-    
+
     private final SessionEntityRepository sessionEntityRepository;
 
     @Inject
@@ -45,7 +45,8 @@ public class JpaSessionDao implements SessionDao {
     @Override
     public SessionPage findPage(SessionStatus status, LocalDate from, LocalDate to, int limit, int offset) {
         PanacheQuery<SessionEntity> query = sessionEntityRepository.findByStatusAndStartDate(status, from, to);
-        List<SessionEntity> items = query.range(offset, offset + limit - 1).list();
+        int lastIndex = (int) Math.min((long) offset + limit - 1, Integer.MAX_VALUE);
+        List<SessionEntity> items = query.range(offset, lastIndex).list();
         long total = query.count();
         return new SessionPage(items.stream().map(this::toDomain).toList(), limit, offset, (int) total);
     }
@@ -72,7 +73,8 @@ public class JpaSessionDao implements SessionDao {
     @Override
     public SessionExercise addExercise(UUID sessionId, SessionExercise exercise) {
         SessionEntity sessionEntity = sessionEntityRepository.findByIdOptional(sessionId).orElseThrow();
-        SessionExerciseEntity exerciseEntity = new SessionExerciseEntity(exercise.id(), exercise.catalogueExerciseId(), exercise.name());
+        SessionExerciseEntity exerciseEntity = new SessionExerciseEntity(exercise.id(), exercise.catalogueExerciseId(),
+                exercise.name());
         sessionEntity.addExercise(exerciseEntity);
         return toDomain(exerciseEntity);
     }
@@ -111,7 +113,7 @@ public class JpaSessionDao implements SessionDao {
         SessionExerciseEntity exerciseEntity = sessionEntity.getExercises().stream()
                 .filter(exercise -> exercise.getId().equals(entryId))
                 .findFirst()
-                .orElseThrow();   // the service has already checked that the entry exists
+                .orElseThrow(); // the service has already checked that the entry exists
         return exerciseEntity;
     }
 
@@ -122,8 +124,7 @@ public class JpaSessionDao implements SessionDao {
                 entity.getFinishedAt(),
                 entity.getExercises().stream()
                         .map(this::toDomain)
-                        .toList()
-        );
+                        .toList());
     }
 
     private SessionExercise toDomain(SessionExerciseEntity entity) {
@@ -133,15 +134,13 @@ public class JpaSessionDao implements SessionDao {
                 entity.getName(),
                 entity.getSets().stream()
                         .map(this::toDomain)
-                        .toList()
-        );
+                        .toList());
     }
 
     private ExerciseSet toDomain(ExerciseSetEntity entity) {
         return new ExerciseSet(
                 entity.getId(),
                 entity.getWeightKg(),
-                entity.getReps()
-        );
+                entity.getReps());
     }
 }
