@@ -12,7 +12,31 @@ The Workout Sessions service lets a lifter start a workout, add exercises from t
 
 ## Build, run, and test
 
-The service is in the design stage. Build, run, and test instructions will be added when the first runnable version is available.
+Requires Java 25. Maven is provided through the wrapper.
+
+Build:
+
+```powershell
+.\mvnw.cmd clean verify
+```
+
+Start the local PostgreSQL database on `localhost:5433` (requires Docker):
+
+```powershell
+docker compose -f deployment/docker-compose.yaml up -d
+```
+
+When the service starts, Liquibase creates the schema if it doesn't exist yet. To stop the database, run `docker compose -f deployment/docker-compose.yaml down` (add `-v` to also delete its data).
+
+Run in development mode (the API is served at `http://localhost:8081/v1`):
+
+```powershell
+.\mvnw.cmd quarkus:dev
+```
+
+Adding exercises to a session looks them up in the [Exercise Catalogue](https://github.com/workout-tracker-project/exercise-catalogue), which must be running on `http://localhost:8080`.
+
+Automated tests will be added later.
 
 ## Related links
 

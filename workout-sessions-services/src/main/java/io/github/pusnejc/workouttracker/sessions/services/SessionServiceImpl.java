@@ -29,14 +29,14 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 
 @ApplicationScoped
-public class InMemorySessionService implements SessionService {
+public class SessionServiceImpl implements SessionService {
 
     private final Map<UUID, Session> sessionsById = new ConcurrentHashMap<>();
 
     private final CatalogueLookup catalogueLookup;
 
     @Inject
-    public InMemorySessionService(CatalogueLookup catalogueLookup) {
+    public SessionServiceImpl(CatalogueLookup catalogueLookup) {
         this.catalogueLookup = catalogueLookup;
     }
 

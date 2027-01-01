@@ -12,6 +12,7 @@
     <modules>
         <module>workout-sessions-api</module>
         <module>workout-sessions-services</module>
+        <module>workout-sessions-persistence</module>
     </modules>
 
     <properties>
@@ -31,4 +32,16 @@
             </dependency>
         </dependencies>
     </dependencyManagement>
+
+    <build>
+        <pluginManagement>
+            <plugins>
+                <plugin>
+                    <groupId>io.quarkus.platform</groupId>
+                    <artifactId>quarkus-maven-plugin</artifactId>
+                    <version>${quarkus.platform.version}</version>
+                </plugin>
+            </plugins>
+        </pluginManagement>
+    </build>
 </project>
