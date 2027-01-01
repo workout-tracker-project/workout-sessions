@@ -15,6 +15,7 @@ import io.github.pusnejc.workouttracker.sessions.services.model.Session;
 import io.github.pusnejc.workouttracker.sessions.services.model.SessionExercise;
 import io.github.pusnejc.workouttracker.sessions.services.model.SessionPage;
 import io.github.pusnejc.workouttracker.sessions.services.model.SessionStatus;
+import io.github.pusnejc.workouttracker.sessions.services.model.SessionSummary;
 import io.quarkus.hibernate.orm.panache.PanacheQuery;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
@@ -52,7 +53,7 @@ public class JpaSessionDao implements SessionDao {
         int lastIndex = (int) Math.min((long) offset + limit - 1, Integer.MAX_VALUE);
         List<SessionEntity> items = query.range(offset, lastIndex).list();
         long total = query.count();
-        return new SessionPage(items.stream().map(this::toDomain).toList(), limit, offset, (int) total);
+        return new SessionPage(items.stream().map(this::toSummary).toList(), limit, offset, (int) total);
     }
 
     @Override
@@ -146,6 +147,13 @@ public class JpaSessionDao implements SessionDao {
                 entity.getExercises().stream()
                         .map(this::toDomain)
                         .toList());
+    }
+
+    private SessionSummary toSummary(SessionEntity entity) {
+        return new SessionSummary(
+                entity.getId(),
+                entity.getStartedAt(),
+                entity.getFinishedAt());
     }
 
     private SessionExercise toDomain(SessionExerciseEntity entity) {
